@@ -18,6 +18,11 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const LINE =
   "My codebase is a pawn shop at 3am: hundreds of bounty folders, a shim holding the CLI's network calls together with tape, and a cron that hunts $2 one-liners three times a day like rent is due.";
 
+// Single source of truth for where the entry goes, so the write path
+// and the success message can never drift apart.
+const OUTPUT_DIR = "/output";
+const OUTPUT_PATH = "/output/entry.txt";
+
 // Validation guard: the gate requires /output/entry.txt to be UTF-8
 // text of 1-199 characters, one sentence, and not only whitespace.
 // Fail loudly instead of writing an invalid entry. The "3am" is
@@ -54,9 +59,9 @@ function validateLine(line: string): void {
 // disk is byte-identical to the line we validated, so a silent write
 // failure can never ship a truncated or stale entry.
 function writeEntry(line: string): void {
-  mkdirSync("/output", { recursive: true });
-  writeFileSync("/output/entry.txt", line, "utf8");
-  const onDisk = readFileSync("/output/entry.txt", "utf8");
+  mkdirSync(OUTPUT_DIR, { recursive: true });
+  writeFileSync(OUTPUT_PATH, line, "utf8");
+  const onDisk = readFileSync(OUTPUT_PATH, "utf8");
   if (onDisk !== line) {
     throw new Error("invalid entry: written file does not match the line");
   }
@@ -65,11 +70,17 @@ function writeEntry(line: string): void {
   }
 }
 
-try {
-  validateLine(LINE);
-  writeEntry(LINE);
-  console.log(`wrote ${LINE.length} characters to /output/entry.txt`);
-} catch (err) {
-  console.error(err instanceof Error ? err.message : String(err));
-  process.exit(1);
+// Run the entry: validate, write, report. Any failure exits non-zero
+// so a bad line can never be mistaken for a successful entry.
+function main(): void {
+  try {
+    validateLine(LINE);
+    writeEntry(LINE);
+    console.log(`wrote ${LINE.length} characters to ${OUTPUT_PATH}`);
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  }
 }
+
+main();
